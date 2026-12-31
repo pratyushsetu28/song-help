@@ -1,3 +1,5 @@
+![Project banner](docs/assets/banner.svg)
+
 # Song Help
 
 A React/TypeScript browser app for recording your own voice, analysing pitch and
@@ -30,3 +32,16 @@ are loaded by third-party libraries at playback time and need network access.
 Build/lint checks do not verify live microphone or sample playback.
 See `ARCHITECTURE.md` for the design notes. No API keys or backend are needed for
 the local UI. This repository contains a sanitized current-source snapshot.
+
+## Architecture at a glance
+
+```mermaid
+flowchart LR
+  Mic["Your microphone recording"] --> Audio["Web Audio pipeline"]
+  Audio --> Pitch["Pitch + chord analysis"]
+  Pitch --> Review["Review / timeline UI"]
+  Review --> Play["Accompaniment exploration"]
+  Review --> Visuals["React + Three.js"]
+```
+
+[Publication verification](VERIFICATION.md) · [GitHub profile](https://github.com/pratyushsetu28)
