@@ -1,0 +1,1116 @@
+:root {
+  /* Near-white rather than pure #fff: a trace of warmth stops it glaring, and
+     gives the amber lamplight something to sit against. */
+  --bg: #faf8f5;
+  --bg-deep: #f2eee8;
+  --bg-raised: rgb(255 255 255 / 0.82);
+  --edge: rgb(40 30 20 / 0.1);
+  --edge-bright: rgb(40 30 20 / 0.22);
+  --text: #1c1a17;
+  --text-dim: #6e6960;
+  /* Flame amber carries the accent: on white, a warm light reads as calm
+     where the emerald read as clinical. */
+  --accent: #c96a2c;
+  --accent-soft: #eda45f;
+  --accent-dim: rgb(201 106 44 / 0.12);
+  --warn: #b4532a;
+  /* Softer corners read as organic; sharp ones read as instrument panel. */
+  --radius: 18px;
+  --radius-lg: 26px;
+
+  /* One easing for everything that moves, so the whole interface shares a
+     sense of weight instead of each element easing differently.
+
+     Exponential ease-out, not a spring. The old curve
+     (cubic-bezier(0.22, 1.2, 0.36, 1)) overshot past 1.0 and bounced back on
+     every transition in the app. Real objects decelerate; they do not wobble
+     into place, and on a screen read mid-performance the overshoot is the
+     thing the eye keeps catching. */
+  --spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --calm: cubic-bezier(0.33, 1, 0.68, 1);
+
+  /* How much of the viewport the 3D speaker owns. The DOM and the canvas
+     cannot see each other, so every screen reserves its space from this one
+     number rather than each hand-tuning its own vh margin - which is how the
+     review panels ended up sitting across the speaker's face.
+
+     A share of the viewport, but floored in absolute terms: on a short phone
+     (a 640px-tall SE) a flat percentage reserved more room than the content
+     could spare and pushed the primary action off the bottom. Below roughly
+     760px tall the object yields, because a control you cannot reach is worse
+     than an object you see less of. */
+  --stage-top: min(56vh, max(20vh, 100dvh - 26rem));
+
+  /* Light, not dark: this is a white interface. Declaring dark here made
+     browsers render form controls (the tempo slider's track, select menus)
+     with dark-theme chrome on a paper background. */
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  /* Bricolage Grotesque, self-hosted and actually loaded. The previous stack
+     named 'Geist' but nothing ever shipped it, so every screen had been
+     rendering in the platform sans - the system face as the voice of the
+     product, which is a default rather than a decision. */
+  font-family:
+    'Bricolage Grotesque Variable',
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    sans-serif;
+  /* The face carries real character at display sizes; let it show. */
+  font-optical-sizing: auto;
+  /* Stop iOS from bumping type size when the phone rotates. */
+  -webkit-text-size-adjust: 100%;
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  max-width: 30rem;
+  margin-inline: auto;
+  /* Keep content clear of the notch and the home indicator. */
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem
+    max(1.5rem, env(safe-area-inset-bottom));
+}
+
+/* Ambient wash behind the readout. Fixed and non-interactive so it never
+   repaints during scroll. */
+.glow {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  /* Warm lamplight pooling on paper, rather than the cool washes that suited a
+     dark room. Kept very low in opacity: on white, a tint shows at a fraction
+     of the strength it needs against black. */
+  background:
+    radial-gradient(
+      70% 45% at 50% 22%,
+      rgb(232 168 96 / 0.11),
+      transparent 72%
+    ),
+    radial-gradient(55% 40% at 78% 74%, rgb(214 150 110 / 0.07), transparent 72%);
+}
+
+/* The scene fills the viewport and never takes a pointer event, so it cannot
+   interfere with the chart the singer is reading. */
+.scene {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* ---- Shared screen scaffolding ----
+
+   Every screen is the same shape: the speaker owns the top, the content sits
+   below it, and the primary action sits last. Screens differ in what they put
+   in the middle, not in how they are laid out. */
+
+.panelled,
+.review,
+.singing {
+  display: flex;
+  flex-direction: column;
+  /* Reserve the upper frame for the 3D speaker. One shared number, so the
+     screens cannot drift apart from each other. */
+  margin-top: var(--stage-top);
+  margin-bottom: auto;
+}
+
+.panelled {
+  gap: 1.25rem;
+}
+
+/* Recording carries the lyric sheet, whose height depends on how many lines
+   were pasted - so unlike every other screen there is no content height to
+   reserve space against. Guessing one put the words across the speaker's
+   face. Instead the content is pinned to the bottom and simply takes what it
+   needs; the speaker keeps whatever is left above it. */
+.recording {
+  gap: 1rem;
+  margin-top: auto;
+  margin-bottom: 0;
+}
+
+/* Controls on the face of the speaker. Keys rather than web buttons: inset,
+   machined, sitting in the object instead of floating over it. */
+.console {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  padding: 0 1.25rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  /* A raised key on paper: white fill, soft shadow beneath. The old rule was
+     a dark-theme leftover - it set a white inner highlight and a near-black
+     inner shadow, which on a white page just made the button look smudged. */
+  background: #fff;
+  box-shadow:
+    0 1px 2px rgb(60 40 20 / 0.06),
+    0 4px 14px rgb(60 40 20 / 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    transform 0.2s var(--spring),
+    border-color 0.3s var(--calm),
+    box-shadow 0.3s var(--calm);
+}
+
+.key:hover:not(:disabled),
+.key:focus-visible {
+  border-color: var(--edge-bright);
+  box-shadow:
+    0 1px 2px rgb(60 40 20 / 0.08),
+    0 6px 18px rgb(60 40 20 / 0.1);
+}
+
+.key:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+  box-shadow: 0 1px 2px rgb(60 40 20 / 0.08);
+}
+
+.key:disabled {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+}
+
+/* Record: a live dot, the one coloured thing in the row. */
+.key-record .key-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #e0503f;
+  box-shadow: 0 0 10px rgb(224 80 63 / 0.5);
+}
+
+/* Stop: a small square, the universal counterpart to the play triangle. */
+.key-stop {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* Play: a small triangle, drawn with borders so it needs no asset.
+   The thick `border-left` here is the CSS triangle trick on a zero-size box,
+   not a side-tab accent on a card - the element has no content and no width. */
+.key-play {
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 9px solid var(--accent);
+}
+
+.tap-word {
+  margin: 0;
+  text-align: center;
+  font-size: 0.9375rem;
+  color: var(--text-dim);
+  transition: color 0.4s var(--calm);
+}
+
+/* ---- Recording ---- */
+
+.recording-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #e0503f;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* Smaller than it was. With the lyric sheet below it, a 2.5rem clock was the
+   loudest thing on a screen whose whole job is to let you read the words: the
+   time is reassurance, not the subject. */
+.elapsed {
+  font-size: 1.5rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--text-dim);
+}
+
+/* ---- Analysing ---- */
+
+.explain h2 {
+  margin: 0;
+  text-align: center;
+  /* Large and tight. A display size with negative tracking is most of what
+     separates a designed headline from default body type at a bigger size. */
+  font-size: clamp(1.5rem, 6vw, 2rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  /* Flat ink. The old rule clipped a gradient to the text that ran white →
+     ink → sage; on paper the white half was invisible, so the headline
+     appeared to fade out at the top. */
+  color: var(--text);
+}
+
+/* ---- Review ---- */
+
+.review {
+  gap: 0.875rem;
+  /* Review carries the most content of any screen - summary, chart, tempo,
+     key, lyrics and two actions - and it is the one screen being read rather
+     than performed to, so the speaker is the right thing to give up space.
+     Same floor as `--stage-top`, against a taller content block. */
+  margin-top: min(44vh, max(12vh, 100dvh - 34rem));
+}
+
+/* The three readouts, as one continuous strip rather than three floating
+   cards. Cards here implied three separate things to act on; it is one summary
+   of a single take. */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 4px 20px rgb(60 40 20 / 0.05);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 0.875rem;
+}
+
+/* Hairline dividers instead of gaps: the strip stays one object. */
+.panel + .panel {
+  border-left: 1px solid var(--edge);
+}
+
+.panel-label {
+  color: var(--text-dim);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.panel-value {
+  font-size: 1.0625rem;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+
+.tempo-row {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.tempo-row .panel-label {
+  flex: 0 0 auto;
+}
+
+.tempo-row input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+/* The chord chart. A wrapping row of cells whose width tracks how long each
+   chord is held, so the chart reads as a timeline rather than a word list. */
+.chart {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chart-span {
+  /* flexGrow is set inline from the span length, so a chord held longer takes
+     proportionally more width. */
+  flex-basis: 3.75rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--bg-raised);
+  transition: border-color 0.2s var(--calm);
+}
+
+.chart-span:hover {
+  border-color: var(--edge-bright);
+}
+
+.chart-span[data-edited] {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.chart-span select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 550;
+  appearance: none;
+  cursor: pointer;
+}
+
+.chart-span select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.span-beats {
+  color: var(--text-dim);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ghost {
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color 0.2s var(--calm),
+    color 0.2s var(--calm);
+}
+
+.ghost:hover,
+.ghost:focus-visible {
+  border-color: var(--edge-bright);
+  color: var(--text);
+}
+
+/* ---- Lyrics entry ---- */
+
+/* Collapsed by default so it never competes with the controls for someone who
+   does not want words. A button and a panel rather than <details>/<summary>:
+   the native pair cannot be styled consistently across browsers and gave no
+   way to put the line count and the clear action where they belong. */
+
+.lyrics-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.2s var(--calm);
+}
+
+.lyrics-toggle:hover,
+.lyrics-toggle:focus-visible {
+  color: var(--text);
+}
+
+/* A plus that becomes a minus by rotating one of its strokes away. */
+.lyrics-mark {
+  position: relative;
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+}
+
+.lyrics-mark::before,
+.lyrics-mark::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1.5px;
+  border-radius: 2px;
+  background: var(--accent);
+  translate: 0 -50%;
+  transition: rotate 0.3s var(--spring);
+}
+
+.lyrics-mark::after {
+  rotate: 90deg;
+}
+
+.lyrics-entry[data-open] .lyrics-mark::after {
+  rotate: 0deg;
+}
+
+.lyrics-count {
+  margin-left: auto;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lyrics-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  animation: unfold 0.3s var(--spring) both;
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+/* The gutter and the textarea share one bordered field, so the numbers read as
+   part of the input rather than as a list beside it. */
+.lyrics-field {
+  display: flex;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  overflow: hidden;
+  transition: border-color 0.2s var(--calm);
+}
+
+.lyrics-field:focus-within {
+  border-color: var(--accent);
+}
+
+.lyrics-gutter {
+  flex: 0 0 auto;
+  min-width: 2rem;
+  margin: 0;
+  padding: 0.75rem 0.5rem 0.75rem 0.75rem;
+  border-right: 1px solid var(--edge);
+  color: var(--text-dim);
+  font: inherit;
+  /* Must match the textarea exactly or the numbers drift from their lines. */
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  opacity: 0.55;
+  user-select: none;
+}
+
+.lyrics-field textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 0.75rem 0.875rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.lyrics-field textarea:focus-visible {
+  outline: none;
+}
+
+.lyrics-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.lyrics-foot .hint {
+  flex: 1;
+  text-align: left;
+}
+
+.lyrics-clear {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition:
+    color 0.2s var(--calm),
+    border-color 0.2s var(--calm);
+}
+
+.lyrics-clear:hover,
+.lyrics-clear:focus-visible {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+/* ---- Sing along ----
+
+   The one screen that is a live instrument rather than a form: it is read at a
+   glance while the singer's attention is on singing, so it is ordered by what
+   the eye needs most - words, then the chord now, then what is coming. */
+
+.singing {
+  gap: 0.625rem;
+  text-align: center;
+}
+
+/* Scrolling lines. Only the current line and its neighbours are drawn, so the
+   screen prompts rather than presenting a wall of text. A fixed height keeps
+   the chord below from jumping as lines change length. */
+.lyrics {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: 6.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+}
+
+.lyrics li {
+  font-size: 1rem;
+  line-height: 1.3;
+  color: var(--text-dim);
+  opacity: 0.4;
+  text-wrap: balance;
+  transition:
+    opacity 0.4s var(--calm),
+    color 0.4s var(--calm);
+}
+
+/* The line being sung: larger, darker, fully present. */
+.lyrics li[data-current] {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  opacity: 1;
+}
+
+.lyrics li[data-past] {
+  opacity: 0.18;
+}
+
+/* The chord now, and the clock, on one line: they are both "where am I",
+   and stacking them spent vertical space this screen does not have. */
+.now-playing {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.now-chord {
+  font-size: clamp(2.5rem, 13vw, 3.25rem);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.now-time {
+  color: var(--text-dim);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Scrolling chord chart ---- */
+
+.scroller {
+  /* Narrow beats so several chords are visible at once. Wider, and a single
+     held chord fills the whole track and runs off the edge, which shows the
+     present but none of what is coming - the point of a scrolling chart. */
+  --beat: 1.5rem;
+  position: relative;
+  height: 3.5rem;
+  overflow: hidden;
+  /* Fade both edges so chords arrive and leave rather than popping. */
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 12%,
+    #000 88%,
+    transparent
+  );
+}
+
+/* The playhead sits still; the chart slides beneath it. */
+.playhead {
+  position: absolute;
+  /* Must match `.track`'s margin-left exactly: the track is translated so the
+     current beat sits here, so any disagreement draws "now" off the mark. */
+  left: 28%;
+  top: 0;
+  bottom: 0;
+  /* Above the track, not below it. The chords are positioned elements too, so
+     without an explicit stacking order the current chord's tinted fill painted
+     straight over the playhead and the marker vanished exactly when it
+     mattered most - while sitting on a chord. */
+  z-index: 2;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 12px rgb(201 106 44 / 0.45);
+}
+
+.track {
+  z-index: 1;
+}
+
+.track {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  /* Start the chart at the playhead, so beat zero lines up with it. Matches
+     the playhead's own left offset - if the two disagree, "now" is drawn at
+     the wrong place on the track. */
+  margin-left: 28%;
+  padding: 0;
+  list-style: none;
+  /* Transform only: no layout work on the animation path. */
+  will-change: transform;
+}
+
+.track-chord {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--bg-raised);
+  color: var(--text-dim);
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    opacity 0.3s ease;
+}
+
+.track-chord[data-current] {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.track-chord[data-past] {
+  opacity: 0.3;
+}
+
+.track-symbol {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* ---- Beat pulse ---- */
+
+.pulse {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.pulse span {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  /* Dark on paper. A white-on-white dot left only the lit beat visible, which
+     read as a single stray speck rather than a bar of four. */
+  background: rgb(40 30 20 / 0.14);
+  transition: background-color 0.1s ease;
+}
+
+.pulse span[data-on] {
+  background: var(--accent);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .summary,
+  .chart-span,
+  .track-chord,
+  .lyrics-entry textarea {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: #fff;
+  }
+}
+
+/* ---- Progress ---- */
+
+.warmup-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgb(40 30 20 / 0.08);
+  overflow: hidden;
+}
+
+.warmup-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: scale 0.15s ease-out;
+}
+
+/* ---- Level meter ---- */
+
+.level {
+  height: 4px;
+  border-radius: 999px;
+  /* Was white-on-white, so the unfilled track was invisible and the meter
+     looked like a floating orange stub. */
+  background: rgb(40 30 20 / 0.08);
+  overflow: hidden;
+}
+
+.level-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: scale 0.06s linear;
+}
+
+/* ---- Controls ---- */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  /* Pin the primary action within thumb reach at the bottom of the screen. */
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.mic {
+  position: relative;
+  width: 100%;
+  /* 54px: generous, and well above the 44px minimum touch target. */
+  min-height: 54px;
+  padding: 0 1.5rem;
+  border: 0;
+  border-radius: 999px;
+  /* A gradient rather than a flat fill, lighter at the top edge, so the button
+     reads as a lit surface instead of a coloured rectangle. */
+  /* The gradient has to pass contrast at its LIGHTEST point, not its average.
+     The old ramp started at #eda45f, where white text measures 2.08:1 - the
+     button failed across its whole top half and the claim that it was "4.6:1"
+     was measured against the mid stop only. This ramp runs #b85f24 -> #8f4718,
+     so white clears 4.5:1 everywhere on it. */
+  background: linear-gradient(180deg, #b25b22, #9d4f1c 62%, #8a4416);
+  color: #fff;
+  font-family: inherit;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  /* An inner top highlight and a coloured glow beneath: the highlight makes it
+     feel raised, and tinting the shadow to the button's own hue is what stops
+     it looking like a sticker dropped on the page. */
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 6px 20px rgb(143 71 24 / 0.3),
+    0 1px 3px rgb(60 40 20 / 0.14);
+  /* Kill the grey flash iOS paints over tapped buttons. */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    transform 0.22s var(--spring),
+    box-shadow 0.22s var(--calm),
+    opacity 0.2s ease;
+}
+
+.mic:active {
+  /* Presses down and the glow tightens, as if it moved closer to the surface. */
+  transform: translateY(2px) scale(0.985);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 2px 8px rgb(143 71 24 / 0.22);
+}
+
+.mic:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.hint {
+  margin: 0;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--text-dim);
+}
+
+/* The error is a notice, not part of any screen's column: it is rendered
+   outside every section, so left in the flow it landed wherever there happened
+   to be room - under the speaker on one screen, jammed against the buttons on
+   another. Pinned to the bottom, it always appears in the same place and reads
+   as the app speaking rather than as a stray line of text. */
+.error {
+  position: fixed;
+  left: 50%;
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  z-index: 10;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(26rem, calc(100vw - 2.5rem));
+  margin: 0;
+  padding: 0.75rem 1.125rem;
+  border: 1px solid rgb(180 83 42 / 0.22);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 2px 6px rgb(60 40 20 / 0.08),
+    0 12px 32px rgb(60 40 20 / 0.12);
+  color: var(--warn);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+  animation: notice 0.34s var(--spring) both;
+}
+
+@keyframes notice {
+  from {
+    opacity: 0;
+    translate: -50% 10px;
+  }
+}
+
+/* ---- The lyric sheet, shown while recording ----
+
+   Every line at once, unhighlighted. There is no beat grid yet - it comes out
+   of this very recording - so there is nothing honest to mark "now" with. The
+   one-line-at-a-time view is for sing-along, when the timing actually exists. */
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  /* Scrolls rather than pushing the Done button off the screen, however many
+     lines were pasted. */
+  max-height: 34vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  text-align: center;
+  /* Fade the lower edge so a long sheet reads as continuing rather than being
+     cut off at an arbitrary line. */
+  mask-image: linear-gradient(180deg, #000 82%, transparent);
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.sheet::-webkit-scrollbar {
+  display: none;
+}
+
+.sheet li {
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+/* Every line is its own target, so the singer can jump straight to where they
+   are rather than tapping "next" repeatedly to catch up. */
+.sheet[data-following] li > button {
+  display: block;
+  width: 100%;
+  /* Comfortably past the 44px minimum even for a one-line lyric: this is
+     tapped mid-performance, without looking. */
+  min-height: 44px;
+  padding: 0.35rem 0.75rem;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  text-align: inherit;
+  opacity: 0.5;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    opacity 0.28s var(--calm),
+    color 0.28s var(--calm),
+    background-color 0.28s var(--calm);
+}
+
+/* The line being sung. Lifted on a soft amber field rather than only being
+   made darker: while singing the sheet is read in glances, and a block of
+   colour is found faster than a difference in weight. */
+.sheet[data-following] li[data-current] > button {
+  background: var(--accent-dim);
+  color: var(--text);
+  font-weight: 600;
+  opacity: 1;
+}
+
+.sheet[data-following] li[data-past] > button {
+  opacity: 0.25;
+}
+
+.sheet[data-following] li > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ---- Larger screens ----
+
+   The phone layout is one stacked column under the speaker. With real width
+   there is no reason to keep stacking: the speaker can hold the left of the
+   frame and the controls sit beside it, which is both a better use of the
+   space and the only way to stop the object and the panels fighting over the
+   same vertical band. */
+
+@media (min-width: 48rem) and (min-height: 34rem) {
+  :root {
+    /* The scene places the speaker in the upper-left half at this width, so
+       the DOM no longer needs to reserve most of the viewport height. */
+    --stage-top: 0vh;
+  }
+
+  .stage {
+    max-width: 64rem;
+    justify-content: center;
+    padding: 2rem 2.5rem;
+  }
+
+  .panelled,
+  .review,
+  .singing {
+    /* Right-hand column. The speaker occupies the left; content sits beside
+       it rather than under it. */
+    width: min(26rem, 46%);
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: auto;
+  }
+
+  .console {
+    justify-content: flex-start;
+  }
+
+  .tap-word,
+  .lyrics-entry summary {
+    text-align: left;
+    justify-content: flex-start;
+  }
+
+  .singing {
+    text-align: left;
+  }
+
+  .lyrics {
+    align-items: flex-start;
+  }
+
+  .lyrics li {
+    text-align: left;
+  }
+
+  .now-playing {
+    justify-content: flex-start;
+  }
+
+  .pulse {
+    justify-content: flex-start;
+  }
+
+  .controls {
+    align-items: stretch;
+    margin-top: 1.5rem;
+  }
+
+  .mic:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
+/* Coarse pointers get no hover state; it sticks after a tap. */
+@media (hover: none) {
+  .mic:hover,
+  .key:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .level-fill,
+  .warmup-fill,
+  .lyrics li,
+  .track-chord,
+  .key,
+  .ghost,
+  .mic {
+    transition: none;
+  }
+
+  .rec-dot {
+    animation: none;
+  }
+}
